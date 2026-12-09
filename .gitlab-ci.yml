@@ -89,8 +89,9 @@ version:
     refs:
       - /^(main|release-v.*)$/
   script:
-    - LEVEL=$([ $CI_COMMIT_REF_NAME == "main" ] && echo "prerelease" || echo "patch")
-    - npm version $LEVEL -m "%s [skip-ci]"
+    # main always publishes prereleases, release branches only if PUBLISH is set to "prerelease"
+    - LEVEL=$([ $CI_COMMIT_REF_NAME == "main" ] || [ $PUBLISH == "prerelease" ] && echo "prerelease" || echo "patch")
+    - npm version $LEVEL --preid rc -m "%s [skip-ci]"
     - TAG=`git describe --abbrev=0`
     - git push https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.virtualcitysystems.de/"$CI_PROJECT_PATH".git $TAG
     - git push https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.virtualcitysystems.de/"$CI_PROJECT_PATH".git HEAD:$CI_COMMIT_REF_NAME
@@ -166,9 +167,22 @@ publish:
       - $PUBLISH
   script:
     - npm config set '//registry.npmjs.org/:_authToken' "${NPM_TOKEN}"
-    - NPM_TAG=$([ $CI_COMMIT_REF_NAME == "main" ] && echo "dev" || echo "latest")
-    - npm publish --registry https://registry.npmjs.org --access public --tag $NPM_TAG
     - VERSION=$(node -pe "require('./package.json').version")
+    - LATEST=$(npm view @vcmap/ui dist-tags.latest --registry https://registry.npmjs.org)
+    # npm always sets a dist-tag on publish. main publishes as "dev". "latest" is only set for stable versions newer than the current "latest".
+    # Prereleases of release branches get "rc-<x.y>", patches of previous release branches "latest-<x.y>", e.g. "rc-6.4" for release-v6.4.
+    - |
+      if [ "$CI_COMMIT_REF_NAME" == "main" ]; then
+        NPM_TAG="dev"
+      elif node -e "process.exit(require('semver').prerelease('$VERSION') ? 0 : 1)"; then
+        NPM_TAG="rc-${CI_COMMIT_REF_NAME#release-v}"
+      elif node -e "process.exit(require('semver').gt('$VERSION', '$LATEST') ? 0 : 1)"; then
+        NPM_TAG="latest"
+      else
+        NPM_TAG="latest-${CI_COMMIT_REF_NAME#release-v}"
+      fi
+    - echo "Publishing $VERSION with dist-tag $NPM_TAG (current latest $LATEST)"
+    - npm publish --registry https://registry.npmjs.org --access public --tag $NPM_TAG
     - npm pack
     - npm run bundle
     - tar -tf vcmap-ui-*.tgz | sed s/package/./ | zip -@ vcmap-ui.zip

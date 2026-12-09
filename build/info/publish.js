@@ -10,7 +10,7 @@ const path = require('path');
  * @returns {Promise} A promise that resolves when writing is complete.
  */
 exports.publish = function publish(data) {
-  function getTypes(typeData) {
+  function getTypes(typeData = []) {
     const types = [];
     typeData.forEach((name) => {
       types.push(name.replace(/^function$/, 'Function'));
@@ -87,7 +87,7 @@ exports.publish = function publish(data) {
       ) {
         typedefs.push({
           name: doc.longname,
-          types: getTypes(doc.type.names),
+          types: getTypes(doc.type?.names),
         });
       } else {
         const symbol = {
@@ -113,7 +113,7 @@ exports.publish = function publish(data) {
               name: param.name,
             };
             params.push(paramInfo);
-            paramInfo.types = getTypes(param.type.names);
+            paramInfo.types = getTypes(param.type?.names);
             if (typeof param.variable === 'boolean') {
               paramInfo.variable = param.variable;
             }
@@ -128,7 +128,7 @@ exports.publish = function publish(data) {
         }
         if (doc.returns) {
           symbol.returns = {
-            types: getTypes(doc.returns[0].type.names),
+            types: getTypes(doc.returns[0].type?.names),
           };
           if (typeof doc.returns[0].nullable === 'boolean') {
             symbol.returns.nullable = doc.returns[0].nullable;
